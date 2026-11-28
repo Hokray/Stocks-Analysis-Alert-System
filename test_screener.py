@@ -723,9 +723,16 @@ class TestWeeklySummary:
     def test_multiple_runs_on_one_day_count_once(self, temp_run_log, tmp_path,
                                                  monkeypatch):
         """
-        Three runs on one date must count as one day. A duplicated record_run
+        Three runs for one weeknight must count as one. A duplicated record_run
         call produced two entries per run, and the weekly summary reported
         "8 of 5 runs" alongside a missing day -- arithmetically impossible.
+
+        The three timestamps land in the early hours of the FOLLOWING day,
+        which is where a delayed run plus its retries actually appear. An
+        earlier version of this fixture used 09:00/14:00/21:00 on the
+        weeknight itself, which silently assumed the timestamp's calendar day
+        and the cron slot are the same thing -- the assumption that caused the
+        Thanksgiving false alarm. All three still belong to one slot.
         """
         monkeypatch.setattr(config, "ALERTS_HISTORY_FILE",
                             str(tmp_path / "none.json"))
@@ -733,12 +740,14 @@ class TestWeeklySummary:
         d = datetime.now().date()
         while d.weekday() >= 5:
             d -= timedelta(days=1)
+        landed = d + timedelta(days=1)
 
         entries = [{
-            "timestamp": f"{d.isoformat()}T{h:02d}:00:00", "date": d.isoformat(),
+            "timestamp": f"{landed.isoformat()}T{h:02d}:00:00",
+            "date": d.isoformat(),
             "status": "ok", "tickers_screened": 60, "match_count": 0,
             "matches": [], "near_misses": [], "error": None,
-        } for h in (9, 14, 21)]
+        } for h in (1, 3, 5)]
         monitor.save_run_log(entries)
 
         s = monitor.build_weekly_summary()
@@ -864,6 +873,137 @@ class TestSummaryWindowAnchor:
         s = monitor.build_weekly_summary()
 
         assert ("NBIS", config.PERSISTENT_STREAK_MIN) in s["persistent"]
+
+
+class TestRunSlotAttribution:
+    """
+    A run is credited to the weeknight its cron slot falls on, not to the
+    calendar day it finished.
+
+    GitHub delays scheduled workflows under load, routinely by hours, so the
+    21:15 UTC job normally completes after midnight. Measured over the real
+    run log: only 2 of 68 entries carried a Monday timestamp against 12 Monday
+    sessions, and 9 carried a Saturday timestamp. Both of the regressions
+    below are drawn from entries that actually happened.
+    """
+
+    def _entry(self, ran, bar, status="ok"):
+        return {
+            "timestamp": ran, "date": bar, "status": status,
+            "tickers_screened": 172, "match_count": 0, "matches": [],
+            "near_misses": [], "error": None,
+        }
+
+    @pytest.mark.parametrize("ran,expected_slot", [
+        # Thanksgiving: triggered Thu 21:15, finished Fri 03:43.
+        ("2026-11-27T03:43:00", "2026-11-26"),
+        # The ordinary case: Mon 21:15 trigger landing Tue morning.
+        ("2026-11-24T05:24:00", "2026-11-23"),
+        # Friday's trigger landing Saturday must fall back to Friday.
+        ("2026-11-21T02:21:00", "2026-11-20"),
+        # A run that beats the delay stays on its own day.
+        ("2026-11-25T21:30:00", "2026-11-25"),
+        # Exactly on the cron boundary belongs to that day, not the previous.
+        ("2026-11-25T21:15:00", "2026-11-25"),
+    ])
+    def test_slot_is_the_scheduled_weeknight(self, ran, expected_slot):
+        assert monitor.run_slot(ran).isoformat() == expected_slot
+
+    @pytest.mark.parametrize("bad", [None, "", "not-a-timestamp"])
+    def test_unparseable_timestamp_has_no_slot(self, bad):
+        assert monitor.run_slot(bad) is None
+
+    def test_thanksgiving_2026_is_not_reported_missing(self, temp_run_log,
+                                                       tmp_path, monkeypatch):
+        """
+        The real 2026-11-26 case. Thanksgiving fell on a Thursday, the market
+        was shut, and the run executed and correctly filed itself as stale
+        against Wednesday's bar. The old logic built expected runs from
+        calendar weekdays and checked them against bar_dates, so the holiday
+        always reported as a missing run and the summary blamed GitHub.
+
+        Note the Thursday run carries a FRIDAY timestamp. A fixture with a
+        Thursday timestamp would pass under the naive timestamp-day rule too
+        and so would not catch a regression -- the delay is the thing under
+        test. Christmas Day and New Year's Day are both weekdays, so this
+        shape recurs.
+        """
+        monkeypatch.setattr(config, "ALERTS_HISTORY_FILE",
+                            str(tmp_path / "none.json"))
+
+        monitor.save_run_log([
+            self._entry("2026-11-24T05:24:00", "2026-11-23"),   # Mon
+            self._entry("2026-11-25T04:16:00", "2026-11-24"),   # Tue
+            self._entry("2026-11-26T03:38:00", "2026-11-25"),   # Wed
+            # Thursday 11-26 was Thanksgiving: ran, no new session.
+            self._entry("2026-11-27T03:43:00", "2026-11-25", status="stale"),
+            self._entry("2026-11-28T03:23:00", "2026-11-27"),   # Fri
+        ])
+
+        s = monitor.build_weekly_summary()
+
+        assert s["missing_dates"] == []
+        assert s["actual_runs"] == 5
+        # Four sessions, five runs: Thanksgiving had no bar to read.
+        assert s["trading_sessions"] == 4
+        assert s["stale_runs"] == 1
+
+        text = monitor.format_weekly_plaintext(s)
+        assert "2026-11-26" not in text
+        assert "market holiday" in text
+
+    def test_a_monday_run_landing_tuesday_is_not_reported_missing(
+            self, temp_run_log, tmp_path, monkeypatch):
+        """
+        10 of 12 Monday sessions in the real log were screened by a run with a
+        Tuesday timestamp. Keying missing_dates on the timestamp's calendar
+        day would report every Monday as a skipped run -- moving the false gap
+        from holidays to Mondays rather than removing it.
+        """
+        monkeypatch.setattr(config, "ALERTS_HISTORY_FILE",
+                            str(tmp_path / "none.json"))
+
+        monitor.save_run_log([
+            self._entry("2026-11-24T05:24:00", "2026-11-23"),   # Mon slot
+            self._entry("2026-11-25T04:16:00", "2026-11-24"),   # Tue slot
+            self._entry("2026-11-26T03:38:00", "2026-11-25"),   # Wed slot
+            self._entry("2026-11-27T03:43:00", "2026-11-26"),   # Thu slot
+            self._entry("2026-11-28T03:23:00", "2026-11-27"),   # Fri slot
+        ])
+
+        s = monitor.build_weekly_summary()
+
+        assert "2026-11-23" not in s["missing_dates"]
+        assert s["missing_dates"] == []
+        assert s["actual_runs"] == s["expected_runs"] == 5
+        assert s["trading_sessions"] == 5
+
+    def test_a_genuinely_skipped_weeknight_is_still_reported(
+            self, temp_run_log, tmp_path, monkeypatch):
+        """
+        The fix must not swallow real gaps. Wednesday's trigger produced no
+        entry at all, which is the only thing that counts as a missing run.
+        """
+        monkeypatch.setattr(config, "ALERTS_HISTORY_FILE",
+                            str(tmp_path / "none.json"))
+
+        monitor.save_run_log([
+            self._entry("2026-11-24T05:24:00", "2026-11-23"),   # Mon
+            self._entry("2026-11-25T04:16:00", "2026-11-24"),   # Tue
+            # Wednesday 11-25: no entry whatsoever.
+            self._entry("2026-11-27T03:43:00", "2026-11-26"),   # Thu
+            self._entry("2026-11-28T03:23:00", "2026-11-27"),   # Fri
+        ])
+
+        s = monitor.build_weekly_summary()
+
+        assert s["missing_dates"] == ["2026-11-25"]
+        assert s["actual_runs"] == 4
+        assert s["actual_runs"] + len(s["missing_dates"]) == s["expected_runs"]
+
+        text = monitor.format_weekly_plaintext(s)
+        assert "2026-11-25" in text
+        assert "no log entry at all" in text
 
 
 class TestNearMisses:
