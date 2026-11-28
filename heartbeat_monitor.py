@@ -22,7 +22,7 @@ import json
 import os
 import smtplib
 import traceback
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from email.message import EmailMessage
 
 import config
@@ -30,6 +30,18 @@ import config
 
 RUN_LOG_FILE = "run_log.json"
 MAX_LOG_ENTRIES = 400          # roughly 18 months of weekdays
+
+# The scheduled trigger time of the daily screener, which must stay in step
+# with the cron in .github/workflows/daily_screener.yml ('15 21 * * 1-5').
+#
+# It is needed because a run almost never finishes on the weeknight it was
+# scheduled for. GitHub delays scheduled workflows under load, routinely by
+# several hours, so the Monday 21:15 job lands early Tuesday and the Friday job
+# lands early Saturday. Measured over 68 logged runs: only 2 carried a Monday
+# timestamp against 12 Monday sessions, while 9 carried a Saturday timestamp.
+# Attributing a run to the calendar day of its timestamp would therefore report
+# almost every Monday as a skipped run.
+RUN_SLOT_CRON_UTC = time(21, 15)
 
 # How far the newest archived session may trail the calendar before the
 # heartbeat treats it as a problem rather than ordinary provider lag. The
@@ -249,26 +261,70 @@ def _newest_bar_date(entries):
     return max(dates) if dates else None
 
 
+def run_slot(timestamp):
+    """
+    The weeknight whose scheduled run this entry belongs to, or None.
+
+    This answers "did the automation execute?", which is a different question
+    from "was there a trading session?" and must be measured differently. A run
+    belongs to the most recent weekday RUN_SLOT_CRON_UTC at or before its
+    timestamp, so a job triggered Thursday 21:15 and finishing Friday 03:43 is
+    credited to Thursday.
+
+    Keying on the timestamp's own calendar day does not work: see
+    RUN_SLOT_CRON_UTC. Keying on bar_date does not work either, because on a
+    market holiday the run executes, finds no new session and files itself
+    under the previous one -- which is what made Thanksgiving 2026-11-26 report
+    as a missing run when the job had in fact executed and correctly recorded
+    itself as stale.
+    """
+    if not timestamp:
+        return None
+    try:
+        ts = datetime.fromisoformat(timestamp)
+    except (ValueError, TypeError):
+        return None
+
+    slot = ts.date()
+    if ts.time() < RUN_SLOT_CRON_UTC:
+        slot -= timedelta(days=1)
+    # A run landing at the weekend belongs to Friday's trigger.
+    while slot.weekday() >= 5:
+        slot -= timedelta(days=1)
+    return slot
+
+
 def build_weekly_summary(days_back=7):
     """Assemble the heartbeat from the run log and the alert history.
 
-    The window is anchored on the newest session in the log, not on the clock.
-    Entries are keyed by bar_date -- the session the screener read -- so when
-    the provider runs a day behind, the run that did happen is filed under an
-    earlier date. Anchoring on datetime.now() then reported that weekday as a
-    skipped run and blamed GitHub for a gap that never occurred.
+    Two separate questions, measured from two different fields:
 
+      DID THE AUTOMATION RUN?   from `timestamp`, via run_slot(). A weeknight
+                                counts as run if some entry's cron slot falls
+                                on it. Only a weekday with no entry at all is
+                                a genuine gap.
+      WAS THERE A SESSION?      from `date`, the bar_date the screener read.
+
+    Conflating them is what produced the Thanksgiving 2026-11-26 false alarm:
+    expected runs were built from calendar weekdays and checked against
+    bar_dates, so a market holiday always looked like a skipped run. The
+    holiday run had executed and correctly filed itself as stale, and the
+    summary still blamed GitHub. Christmas Day and New Year's Day both fall on
+    weekdays, so the same shape would have recurred twice more.
+
+    The window is anchored on the newest session in the log, not on the clock,
+    so a provider publishing a day late does not shift the whole window.
     Anchoring alone would hide a real outage, because a log that stopped
-    updating a week ago would slide the whole window back into healthy
-    territory. days_since_last_bar is the guard: it measures the anchor
-    against the clock, so a stalled screener shows up as lag rather than as
-    missing days.
+    updating a week ago slides the window back into healthy territory.
+    days_since_last_bar is the guard: it measures the anchor against the clock,
+    so a stalled screener shows up as lag rather than as missing days.
     """
     entries = load_run_log()
     clock_today = datetime.now().date()
     anchor = _newest_bar_date(entries) or clock_today
     start = anchor - timedelta(days=days_back - 1)
 
+    # --- session view: which trading sessions the window actually covered ---
     recent = []
     for e in entries:
         try:
@@ -278,27 +334,31 @@ def build_weekly_summary(days_back=7):
         except (ValueError, KeyError):
             continue
 
+    session_dates = {e["date"] for e in recent}
+
+    # --- run view: which weeknights the automation executed -----------------
+    # Keyed by cron slot, so a holiday run and a delayed run both land on the
+    # weeknight they were scheduled for rather than on whatever calendar day
+    # they happened to finish.
+    slotted = []
+    for e in entries:
+        slot = run_slot(e.get("timestamp"))
+        if slot and slot.weekday() < 5 and start <= slot <= anchor:
+            slotted.append((slot, e))
+
+    ran_slots = {slot for slot, _ in slotted}
+    slot_runs = [e for _, e in slotted]
+
     expected = _expected_weekdays(start, anchor)
 
-    # Count weekday runs only, so this figure and missing_dates agree.
-    # A manual weekend run would otherwise inflate the count while the
-    # weekday it did not cover still shows as missing.
-    def _is_weekday(entry):
-        try:
-            return datetime.fromisoformat(entry["date"]).date().weekday() < 5
-        except (ValueError, KeyError):
-            return False
-
-    weekday_runs = [e for e in recent if _is_weekday(e)]
-    ok_runs = [e for e in weekday_runs if e.get("status") == "ok"]
-    failed = [e for e in weekday_runs if e.get("status") == "error"]
-    stale = [e for e in weekday_runs if e.get("status") == "stale"]
-    ran_dates = {e["date"] for e in weekday_runs}
+    ok_runs = [e for e in slot_runs if e.get("status") == "ok"]
+    failed = [e for e in slot_runs if e.get("status") == "error"]
+    stale = [e for e in slot_runs if e.get("status") == "stale"]
 
     missing = []
     d = start
     while d <= anchor:
-        if d.weekday() < 5 and d.isoformat() not in ran_dates:
+        if d.weekday() < 5 and d not in ran_slots:
             missing.append(d.isoformat())
         d += timedelta(days=1)
 
@@ -331,7 +391,13 @@ def build_weekly_summary(days_back=7):
     except (OSError, json.JSONDecodeError, ValueError):
         pass
 
-    latest_near = recent[-1].get("near_misses", []) if recent else []
+    # Near misses and the last-run stamp are properties of the newest RUN, so
+    # they come from the slotted list rather than the session-keyed one.
+    newest_run = max(slot_runs, key=lambda e: e.get("timestamp") or "",
+                     default=None)
+    if newest_run is None and recent:
+        newest_run = recent[-1]
+    latest_near = newest_run.get("near_misses", []) if newest_run else []
 
     return {
         "start": start.isoformat(),
@@ -339,7 +405,8 @@ def build_weekly_summary(days_back=7):
         "as_of": anchor.isoformat(),
         "days_since_last_bar": (clock_today - anchor).days,
         "expected_runs": expected,
-        "actual_runs": len(ran_dates),
+        "actual_runs": len(ran_slots),
+        "trading_sessions": len(session_dates),
         "ok_runs": len(ok_runs),
         "failed_runs": len(failed),
         "stale_runs": len(stale),
@@ -347,7 +414,7 @@ def build_weekly_summary(days_back=7):
         "match_counts": match_counts,
         "persistent": persistent,
         "near_misses": latest_near,
-        "last_run": recent[-1]["timestamp"] if recent else None,
+        "last_run": newest_run["timestamp"] if newest_run else None,
     }
 
 
@@ -356,8 +423,21 @@ def format_weekly_plaintext(s):
         f"Screener weekly summary  {s['start']} to {s['end']}",
         "=" * 52,
         "",
-        f"Runs completed:  {s['actual_runs']} of {s['expected_runs']} expected weekdays",
+        f"Runs completed:  {s['actual_runs']} of {s['expected_runs']} "
+        f"expected weeknights",
     ]
+
+    # Two separate measurements. Runs come from each entry's cron slot, so a
+    # delayed job counts on the weeknight it was scheduled for. Sessions come
+    # from bar_date. Fewer sessions than runs means a market holiday fell in
+    # the window -- the automation ran and there was simply nothing to read.
+    sessions = s.get("trading_sessions")
+    if sessions is not None:
+        lines.append(f"Trading sessions: {sessions} in this window")
+        shortfall = s["actual_runs"] - sessions
+        if shortfall > 0:
+            lines.append(f"                 ({shortfall} weeknight(s) had no"
+                         " session -- market holiday, not a skipped run)")
 
     if s["failed_runs"]:
         lines.append(f"Runs FAILED:     {s['failed_runs']}")
@@ -367,7 +447,8 @@ def format_weekly_plaintext(s):
                 f"(ran, but the data provider had no new bar)")
     if s["missing_dates"]:
         lines.append(f"Missing days:    {', '.join(s['missing_dates'])}")
-        lines.append("                 (GitHub scheduled runs are best-effort"
+        lines.append("                 (no log entry at all for these"
+                     " weeknights -- GitHub scheduled runs are best-effort"
                      " and are sometimes skipped)")
 
     # The window above is measured in trading sessions. This line is the only
