@@ -98,11 +98,13 @@ Every Friday, one email regardless of activity:
 Screener weekly summary  2026-08-22 to 2026-08-28
 ====================================================
 
-Runs completed:  3 of 5 expected weekdays
+Runs completed:  4 of 5 expected weeknights
+Trading sessions: 4 in this window
 Runs FAILED:     1
-Missing days:    2026-08-25, 2026-08-28
-                 (GitHub scheduled runs are best-effort and are
-                  sometimes skipped)
+Missing days:    2026-08-25
+                 (no log entry at all for these weeknights -- GitHub
+                  scheduled runs are best-effort and are sometimes
+                  skipped)
 
 Last run: 2026-08-27T21:15:00
 
@@ -119,7 +121,7 @@ Closest to qualifying on the most recent run:
 The subject line carries the health state so it is visible without opening the
 mail:
 
-- `[Screener OK]` — every expected weekday ran
+- `[Screener OK]` — every expected weeknight ran
 - `[Screener GAPS]` — runs missing
 - `[Screener ERRORS]` — at least one run failed
 
@@ -133,14 +135,52 @@ suspicious.
 
 ## Design notes
 
-**Weekday counting.** `actual_runs` counts weekday runs only, so it reconciles
-with `missing_dates`. An early version counted all entries, which meant a manual
-weekend run inflated the total while the weekday it did not cover still appeared
-as missing — the summary contradicted itself.
+**Two questions, two fields.** The summary reports runs and sessions
+separately, because they answer different things and are measured from
+different parts of each log entry:
 
-**Market holidays are not modelled.** Thanksgiving and similar days will appear
-as "missing." Adding a holiday calendar was not judged worth the dependency;
-a handful of false gaps per year is acceptable for a health check.
+| question | field | reported as |
+|---|---|---|
+| Did the automation execute? | `timestamp`, via `run_slot()` | `Runs completed` |
+| Was there a trading session? | `date` (the bar read) | `Trading sessions` |
+
+`actual_runs` counts distinct weeknight cron slots, so it reconciles with
+`missing_dates`: a weekday is missing only if **no log entry at all** belongs
+to it. An early version counted all entries, which meant a manual weekend run
+inflated the total while the weekday it did not cover still appeared as
+missing — the summary contradicted itself.
+
+**Runs are keyed to their cron slot, not their timestamp's calendar day.**
+`RUN_SLOT_CRON_UTC` in `heartbeat_monitor.py` must stay in step with the cron
+in `daily_screener.yml`. GitHub delays scheduled workflows under load,
+routinely by hours, so the 21:15 UTC job normally finishes after midnight:
+`run_slot()` credits a job triggered Thursday 21:15 and finishing Friday 03:43
+to Thursday, and walks a weekend landing back to Friday's trigger.
+
+Measured over 68 real log entries, keying on the timestamp's own calendar day
+would have been badly wrong — only 2 entries carried a Monday timestamp
+against 12 Monday sessions, while 9 carried a Saturday one:
+
+| weekday | timestamps | bar dates |
+|---|---|---|
+| Mon | 2 | 12 |
+| Fri | 13 | 13 |
+| Sat | 9 | 1 |
+
+**Market holidays need no calendar.** Separating the two questions removed the
+need for one. On a holiday the run executes, finds no new session, files itself
+as `stale` against the previous bar, and still counts as a run — while
+`Trading sessions` comes out one lower than `Runs completed`, which is what
+the summary says in plain words.
+
+This replaces an earlier note that read: *"Market holidays are not modelled.
+Thanksgiving and similar days will appear as 'missing'. Adding a holiday
+calendar was not judged worth the dependency; a handful of false gaps per year
+is acceptable for a health check."* Thanksgiving 2026-11-26 produced exactly
+that false gap — the run executed and recorded itself correctly, and the
+heartbeat still reported a missing day and blamed GitHub. Christmas Day and
+New Year's Day are both weekdays, so it would have recurred twice within five
+weeks.
 
 **The heartbeat schedule can be late without consequence.** Unlike the screener,
 it reads the run log rather than live market data, so a delayed heartbeat is
