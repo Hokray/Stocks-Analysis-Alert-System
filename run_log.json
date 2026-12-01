@@ -1916,5 +1916,31 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-01T10:01:28",
+    "date": "2026-11-30",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 0,
+    "matches": [],
+    "near_misses": [
+      {
+        "ticker": "POWL",
+        "volume_ratio": 1.4,
+        "price_change_pct": 15.4
+      },
+      {
+        "ticker": "DBX",
+        "volume_ratio": 1.26,
+        "price_change_pct": 7.0
+      },
+      {
+        "ticker": "ITT",
+        "volume_ratio": 1.32,
+        "price_change_pct": 6.3
+      }
+    ],
+    "error": null
   }
 ]
