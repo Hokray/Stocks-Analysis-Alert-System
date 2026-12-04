@@ -1994,5 +1994,31 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-04T10:44:26",
+    "date": "2026-12-03",
+    "status": "stale",
+    "tickers_screened": 171,
+    "match_count": 0,
+    "matches": [],
+    "near_misses": [
+      {
+        "ticker": "BOX",
+        "volume_ratio": 1.61,
+        "price_change_pct": 11.2
+      },
+      {
+        "ticker": "LSCC",
+        "volume_ratio": 1.55,
+        "price_change_pct": 29.0
+      },
+      {
+        "ticker": "DCI",
+        "volume_ratio": 1.46,
+        "price_change_pct": 8.7
+      }
+    ],
+    "error": null
   }
 ]
