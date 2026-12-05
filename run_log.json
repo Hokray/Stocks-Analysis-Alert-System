@@ -2020,5 +2020,33 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-05T02:59:39",
+    "date": "2026-12-04",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 1,
+    "matches": [
+      "LSCC"
+    ],
+    "near_misses": [
+      {
+        "ticker": "BOX",
+        "volume_ratio": 1.67,
+        "price_change_pct": 16.4
+      },
+      {
+        "ticker": "LII",
+        "volume_ratio": 1.52,
+        "price_change_pct": 7.4
+      },
+      {
+        "ticker": "DCI",
+        "volume_ratio": 1.43,
+        "price_change_pct": 7.9
+      }
+    ],
+    "error": null
   }
 ]
