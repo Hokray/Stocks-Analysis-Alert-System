@@ -2048,5 +2048,33 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-08T07:12:19",
+    "date": "2026-12-07",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 1,
+    "matches": [
+      "LSCC"
+    ],
+    "near_misses": [
+      {
+        "ticker": "BOX",
+        "volume_ratio": 1.63,
+        "price_change_pct": 11.8
+      },
+      {
+        "ticker": "LII",
+        "volume_ratio": 1.5,
+        "price_change_pct": 8.8
+      },
+      {
+        "ticker": "ADTN",
+        "volume_ratio": 1.41,
+        "price_change_pct": 38.8
+      }
+    ],
+    "error": null
   }
 ]
