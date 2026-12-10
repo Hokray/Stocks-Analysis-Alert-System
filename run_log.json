@@ -2104,5 +2104,35 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-10T09:44:35",
+    "date": "2026-12-09",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 3,
+    "matches": [
+      "MOD",
+      "LSCC",
+      "ADTN"
+    ],
+    "near_misses": [
+      {
+        "ticker": "IBM",
+        "volume_ratio": 1.54,
+        "price_change_pct": 20.4
+      },
+      {
+        "ticker": "LII",
+        "volume_ratio": 1.52,
+        "price_change_pct": 8.0
+      },
+      {
+        "ticker": "DCI",
+        "volume_ratio": 1.34,
+        "price_change_pct": 9.3
+      }
+    ],
+    "error": null
   }
 ]
