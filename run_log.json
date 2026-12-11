@@ -2134,5 +2134,35 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-11T10:59:10",
+    "date": "2026-12-10",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 3,
+    "matches": [
+      "MOD",
+      "LSCC",
+      "ADTN"
+    ],
+    "near_misses": [
+      {
+        "ticker": "IBM",
+        "volume_ratio": 1.63,
+        "price_change_pct": 14.3
+      },
+      {
+        "ticker": "CSCO",
+        "volume_ratio": 1.38,
+        "price_change_pct": 23.2
+      },
+      {
+        "ticker": "NLST",
+        "volume_ratio": 1.38,
+        "price_change_pct": 22.6
+      }
+    ],
+    "error": null
   }
 ]
