@@ -2255,5 +2255,36 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-17T01:51:59",
+    "date": "2026-12-15",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 4,
+    "matches": [
+      "MOD",
+      "LSCC",
+      "ADTN",
+      "IBM"
+    ],
+    "near_misses": [
+      {
+        "ticker": "CSCO",
+        "volume_ratio": 1.5,
+        "price_change_pct": 16.5
+      },
+      {
+        "ticker": "QMCO",
+        "volume_ratio": 1.42,
+        "price_change_pct": 11.0
+      },
+      {
+        "ticker": "RDWR",
+        "volume_ratio": 1.32,
+        "price_change_pct": 13.4
+      }
+    ],
+    "error": null
   }
 ]
