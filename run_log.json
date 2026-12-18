@@ -2286,5 +2286,36 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-18T00:40:26",
+    "date": "2026-12-17",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 4,
+    "matches": [
+      "OCC",
+      "MOD",
+      "LSCC",
+      "ADTN"
+    ],
+    "near_misses": [
+      {
+        "ticker": "QMCO",
+        "volume_ratio": 1.59,
+        "price_change_pct": 34.0
+      },
+      {
+        "ticker": "JBL",
+        "volume_ratio": 1.59,
+        "price_change_pct": 19.5
+      },
+      {
+        "ticker": "CSCO",
+        "volume_ratio": 1.57,
+        "price_change_pct": 14.8
+      }
+    ],
+    "error": null
   }
 ]
