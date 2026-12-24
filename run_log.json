@@ -2421,5 +2421,40 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-24T01:33:36",
+    "date": "2026-12-22",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 8,
+    "matches": [
+      "OCC",
+      "MOD",
+      "LSCC",
+      "JBL",
+      "QMCO",
+      "ADTN",
+      "RDWR",
+      "CSCO"
+    ],
+    "near_misses": [
+      {
+        "ticker": "AVGO",
+        "volume_ratio": 1.74,
+        "price_change_pct": 24.9
+      },
+      {
+        "ticker": "NTCT",
+        "volume_ratio": 1.49,
+        "price_change_pct": 6.9
+      },
+      {
+        "ticker": "HIVE",
+        "volume_ratio": 1.39,
+        "price_change_pct": 21.6
+      }
+    ],
+    "error": null
   }
 ]
