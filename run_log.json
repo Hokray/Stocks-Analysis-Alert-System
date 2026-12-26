@@ -2489,5 +2489,38 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-26T01:16:18",
+    "date": "2026-12-24",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 6,
+    "matches": [
+      "OCC",
+      "RDWR",
+      "LSCC",
+      "JBL",
+      "CSCO",
+      "QMCO"
+    ],
+    "near_misses": [
+      {
+        "ticker": "ADTN",
+        "volume_ratio": 1.51,
+        "price_change_pct": 32.2
+      },
+      {
+        "ticker": "AVGO",
+        "volume_ratio": 1.47,
+        "price_change_pct": 23.7
+      },
+      {
+        "ticker": "FLEX",
+        "volume_ratio": 1.41,
+        "price_change_pct": 28.0
+      }
+    ],
+    "error": null
   }
 ]
