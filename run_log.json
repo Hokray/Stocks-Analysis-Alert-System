@@ -2554,5 +2554,37 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2026-12-30T01:57:18",
+    "date": "2026-12-28",
+    "status": "stale",
+    "tickers_screened": 171,
+    "match_count": 5,
+    "matches": [
+      "OCC",
+      "RDWR",
+      "LSCC",
+      "JBL",
+      "CSCO"
+    ],
+    "near_misses": [
+      {
+        "ticker": "ADTN",
+        "volume_ratio": 1.39,
+        "price_change_pct": 24.5
+      },
+      {
+        "ticker": "FLEX",
+        "volume_ratio": 1.39,
+        "price_change_pct": 20.4
+      },
+      {
+        "ticker": "NTCT",
+        "volume_ratio": 1.38,
+        "price_change_pct": 14.6
+      }
+    ],
+    "error": null
   }
 ]
