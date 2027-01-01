@@ -2616,5 +2616,36 @@
       }
     ],
     "error": null
+  },
+  {
+    "timestamp": "2027-01-01T01:59:08",
+    "date": "2026-12-30",
+    "status": "ok",
+    "tickers_screened": 171,
+    "match_count": 4,
+    "matches": [
+      "OCC",
+      "RDWR",
+      "NLST",
+      "JBL"
+    ],
+    "near_misses": [
+      {
+        "ticker": "LSCC",
+        "volume_ratio": 1.73,
+        "price_change_pct": 14.4
+      },
+      {
+        "ticker": "CSCO",
+        "volume_ratio": 1.7,
+        "price_change_pct": 16.0
+      },
+      {
+        "ticker": "ALLT",
+        "volume_ratio": 1.55,
+        "price_change_pct": 21.8
+      }
+    ],
+    "error": null
   }
 ]
